@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Круги Эйлера — интерактивное занятие</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    margin: 0; padding: 20px;
+    background: #f4f6fa; color: #222;
+  }
+  h1 { text-align: center; font-size: 24px; margin-bottom: 4px; }
+  .task {
+    max-width: 760px; margin: 0 auto 16px;
+    background: #fff; border-radius: 12px; padding: 16px 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    font-size: 16px; line-height: 1.5;
+  }
+  .task b { color: #2b4a8b; }
+  .workspace {
+    max-width: 760px; margin: 0 auto;
+    display: flex; gap: 16px; flex-wrap: wrap;
+  }
+  .canvas-wrap {
+    flex: 1 1 420px; background: #fff; border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: 10px;
+  }
+  canvas { width: 100%; height: auto; display: block; cursor: crosshair; border-radius: 8px; }
+  .panel {
+    flex: 1 1 260px; background: #fff; border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08); padding: 16px;
+  }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; color: #2b4a8b; }
+  .palette { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    padding: 8px 12px; border-radius: 8px; cursor: pointer;
+    border: 2px solid #cfd8e8; background: #eef2f9;
+    font-weight: 600; transition: .15s; user-select: none;
+  }
+  .chip:hover { border-color: #2b4a8b; }
+  .chip.active { background: #2b4a8b; color: #fff; border-color: #2b4a8b; }
+  .chip .sub { font-weight: 400; font-size: 12px; opacity: .75; display: block; }
+  button {
+    width: 100%; padding: 10px; margin-top: 8px; border: none;
+    border-radius: 8px; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: .15s;
+  }
+  .btn-check { background: #2e9e5b; color: #fff; }
+  .btn-check:hover { background: #248a4c; }
+  .btn-reset { background: #e3e8f2; color: #2b4a8b; }
+  .btn-reset:hover { background: #d3dbeb; }
+  .btn-hint { background: #f0b429; color: #3a2a00; }
+  .btn-hint:hover { background: #e0a520; }
+  .feedback {
+    margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+    font-size: 14px; line-height: 1.45; display: none;
+  }
+  .feedback.ok { display: block; background: #e5f7ec; color: #1c6b3c; border: 1px solid #b6e3c9; }
+  .feedback.err { display: block; background: #fdeaea; color: #9b2b2b; border: 1px solid #f2c4c4; }
+  .status { margin-top: 10px; font-size: 13px; color: #555; }
+  .legend { margin-top: 12px; font-size: 12px; color: #666; }
+  .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<h1>Круги Эйлера</h1>
+
+<div class="task">
+  <b>Задание.</b> Изобразите отношения между понятиями с помощью кругов Эйлера:
+  <br>
+  <b>А</b> — горная порода, <b>В</b> — осадочная горная порода, <b>С</b> — известняк.
+  <br>
+  <em>Выберите понятие на панели справа, затем кликните по холсту, чтобы поставить круг. Кружок можно перетаскивать, а его размер менять колесом мыши или кнопками «+ / −» под холстом (для выбранного круга).</em>
+</div>
+
+<div class="workspace">
+  <div class="canvas-wrap">
+    <canvas id="canvas" width="560" height="480"></canvas>
+    <div class="status" id="status">Кругов на холсте: 0</div>
+    <div class="legend">
+      <span style="background:#2b4a8b"></span>А — горная порода &nbsp;
+      <span style="background:#2e9e5b"></span>В — осадочная &nbsp;
+      <span style="background:#d98a1f"></span>С — известняк
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Понятия</h2>
+    <div class="palette">
+      <div class="chip" data-key="A">А — горная порода<span class="sub">самое общее понятие</span></div>
+      <div class="chip" data-key="B">В — осадочная горная порода<span class="sub">вид горной породы</span></div>
+      <div class="chip" data-key="C">С — известняк<span class="sub">вид осадочной породы</span></div>
+    </div>
+
+    <button class="btn-check" id="check">Проверить</button>
+    <button class="btn-hint" id="hint">Подсказка</button>
+    <button class="btn-reset" id="reset">Сбросить</button>
+
+    <div class="feedback" id="feedback"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const feedback = document.getElementById('feedback');
+
+const COLORS = { A: '#2b4a8b', B: '#2e9e5b', C: '#d98a1f' };
+const LABELS = { A: 'А — горная порода', B: 'В — осадочная', C: 'С — известняк' };
+
+// circles: {key, x, y, r}
+let circles = [];
+let selectedKey = null;   // какое понятие выбрано в палитре
+let dragging = null;      // {circle, dx, dy}
+let resizing = null;      // circle, который меняем колесом/кнопками
+
+/* ---------- отрисовка ---------- */
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // сетка-фон
+  ctx.fillStyle = '#fbfcff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // сначала большие круги (А), потом меньшие — чтобы меньшие были видны поверх
+  const order = { A: 0, B: 1, C: 2 };
+  const sorted = [...circles].sort((a, b) => (order[a.key] - order[b.key]) || (b.r - a.r));
+
+  sorted.forEach(c => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fillStyle = hexA(COLORS[c.key], 0.18);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COLORS[c.key];
+    ctx.stroke();
+
+    // подпись
+    ctx.fillStyle = COLORS[c.key];
+    ctx.font = 'bold 16px Segoe UI, Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(c.key, c.x, c.y - 8);
+
+    ctx.font = '12px Segoe UI, Arial';
+    ctx.fillText(LABELS[c.key].split(' — ')[0] === c.key ? '' : LABELS[c.key].replace(/^.\s—\s/, ''), c.x, c.y + 12);
+  });
+
+  statusEl.textContent = 'Кругов на холсте: ' + circles.length;
+}
+
+function hexA(hex, a) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* ---------- палитра ---------- */
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    if (selectedKey === chip.dataset.key) {
+      selectedKey = null; // повторный клик снимает выбор
+    } else {
+      selectedKey = chip.dataset.key;
+      chip.classList.add('active');
+    }
+    canvas.style.cursor = selectedKey ? 'copy' : 'crosshair';
+  });
+});
+
+/* ---------- работа с холстом ---------- */
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY
+  };
+}
+
+function findCircle(pos) {
+  // ищем сверху вниз (последние нарисованные — первыми)
+  for (let i = circles.length - 1; i >= 0; i--) {
+    const c = circles[i];
+    const d = Math.hypot(pos.x - c.x, pos.y - c.y);
+    if (d <= c.r) return c;
+  }
+  return null;
+}
+
+canvas.addEventListener('mousedown', e => {
+  const pos = getPos(e);
+  const hit = findCircle(pos);
+
+  // если выбрано понятие из палитры и кликнули по пустому месту — ставим круг
+  if (selectedKey) {
+    if (!hit) {
+      addCircle(selectedKey, pos.x, pos.y);
+      return;
+    }
+  }
+
+  if (hit) {
+    dragging = { circle: hit, dx: pos.x - hit.x, dy: pos.y - hit.y };
+    resizing = hit;
+    canvas.style.cursor = 'grabbing';
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const pos = getPos(e);
+  if (dragging) {
+    dragging.circle.x = pos.x - dragging.dx;
+    dragging.circle.y = pos.y - dragging.dy;
+    clampCircle(dragging.circle);
+    draw();
+  } else if (!selectedKey) {
+    canvas.style.cursor = findCircle(pos) ? 'grab' : 'crosshair';
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  dragging = null;
+  if (!selectedKey) canvas.style.cursor = 'crosshair';
+});
+
+// колесо мыши меняет радиус круга под курсором (или выбранного)
+canvas.addEventListener('wheel', e => {
+  const pos = getPos(e);
+  const target = findCircle(pos) || resizing;
+  if (!target) return;
+  e.preventDefault();
+  target.r = Math.max(20, Math.min(300, target.r + (e.deltaY > 0 ? -8 : 8)));
+  resizing = target;
+  clampCircle(target);
+  draw();
+}, { passive: false });
+
+/* ---------- кнопки +/− под холстом ---------- */
+// добавляем динамически, чтобы не загромождать HTML
+const zoomBox = document.createElement('div');
+zoomBox.style.cssText = 'display:flex;gap:8px;margin-top:8px;align-items:center;';
+zoomBox.innerHTML = `
+  <button id="minus" style="width:auto;padding:6px 14px;background:#e3e8f2;color:#2b4a8b;font-size:16px;">−</button>
+  <button id="plus"  style="width:auto;padding:6px 14px;background:#e3e8f2;color:#2b4a8b;font-size:16px;">+</button>
+  <span style="font-size:12px;color:#666;">выбранный круг: размер</span>
+`;
+document.querySelector('.canvas-wrap').appendChild(zoomBox);
+
+function selectedCircle() {
+  return resizing && circles.includes(resizing) ? resizing : null;
+}
+document.getElementById('minus').onclick = () => {
+  const c = selectedCircle(); if (!c) return;
+  c.r = Math.max(20, c.r - 10); clampCircle(c); draw();
+};
+document.getElementById('plus').onclick = () => {
+  const c = selectedCircle(); if (!c) return;
+  c.r = Math.min(300, c.r + 10); clampCircle(c); draw();
+};
+
+/* ---------- логика ---------- */
+function addCircle(key, x, y) {
+  // удаляем предыдущий круг этого же понятия (одно понятие — один круг)
+  circles = circles.filter(c => c.key !== key);
+  const r = key === 'A' ? 150 : key === 'B' ? 100 : 60;
+  const c = { key, x, y, r };
+  clampCircle(c);
+  circles.push(c);
+  selectedKey = null;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  canvas.style.cursor = 'crosshair';
+  draw();
+}
+
+function clampCircle(c) {
+  c.x = Math.max(c.r, Math.min(canvas.width - c.r, c.x));
+  c.y = Math.max(c.r, Math.min(canvas.height - c.r, c.y));
+}
+
+function get(key) { return circles.find(c => c.key === key); }
+
+/* ---------- проверка ---------- */
+document.getElementById('check').onclick = () => {
+  const A = get('A'), B = get('B'), C = get('C');
+  feedback.className = 'feedback';
+
+  if (!A || !B || !C) {
+    feedback.classList.add('err');
+    feedback.innerHTML = 'Поставьте все три круга: А, В и С.';
+    return;
+  }
+
+  // 1) В вложен в А: центр В внутри А и расстояние + rB <= rA (с допуском)
+  const tol = 12;
+  const inB = inside(B, A, tol);
+  const inC = inside(C, B, tol);
+
+  // проверка: С должен быть внутри В, а не просто пересекаться
+  const correct = inB && inC;
+
+  if (correct) {
+    feedback.classList.add('ok');
+    feedback.innerHTML = '✅ Верно! Получились три вложенных круга: А ⊃ В ⊃ С.<br>' +
+      'Известняк — вид осадочной горной породы, а осадочная порода — вид горной породы.';
+  } else {
+    feedback.classList.add('err');
+    let msg = '❌ Пока неверно. ';
+    if (!inB) msg += 'Круг В должен полностью находиться внутри А. ';
+    if (!inC) msg += 'Круг С должен полностью находиться внутри В. ';
+    msg += '<br>Подсказка: отношение между этими понятиями — соподчинение (включение одного в другое).';
+    feedback.innerHTML = msg;
+  }
+};
+
+function inside(inner, outer, tol) {
+  const d = Math.hypot(inner.x - outer.x, inner.y - outer.y);
+  return d + inner.r <= outer.r + tol;
+}
+
+/* ---------- подсказка ---------- */
+document.getElementById('hint').onclick = () => {
+  feedback.className = 'feedback ok';
+  feedback.innerHTML = '💡 Подсказка: понятие «известняк» уже, чем «осадочная горная порода», ' +
+    'а «осадочная горная порода» уже, чем «горная порода». Значит, круги должны быть вложены: ' +
+    'А — самый большой, В — внутри А, С — внутри В.';
+};
+
+/* ---------- сброс ---------- */
+document.getElementById('reset').onclick = () => {
+  circles = [];
+  selectedKey = null;
+  dragging = null;
+  resizing = null;
+  feedback.className = 'feedback';
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  canvas.style.cursor = 'crosshair';
+  draw();
+};
+
+/* ---------- старт ---------- */
+draw();
+</script>
+</body>
+</html>
